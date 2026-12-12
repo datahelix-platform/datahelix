@@ -164,8 +164,6 @@ not wait on the contract file.
 - **Multi-component frontier (>2 components).** The frontier walk generalizes to a tuple; one
   bump PR per release still holds. Confirm the ledger key/label scheme when a third component (e.g.
   Cappella, Bridge) starts publishing artifacts.
-</content>
-</invoke>
 
 ## Implementation note (2026-10-27) — the bump bot is a release-driven dispatch, not Renovate
 
