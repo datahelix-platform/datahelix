@@ -1,95 +1,81 @@
-# Cappella — Integration & Harmonization Engine
+# Cappella
 
-!!! success "v0.1 Implemented"
-    Cappella v0.1 is fully implemented with all 27 features passing across 8 epics, including the adapter system, collection resolver, trigger engine, reconciliation, REST API, and CLI.
+*Describes Mosaic v0.16.1, Aperture v0.8.0, Reel v0.3.0 and datahelix v0.7.0; checked 8 Dec 2026.*
 
-Cappella is the **harmonization engine** of the DataHelix platform. Like voices singing *a cappella* — in harmony, without instrumentation — Cappella takes data arriving from many different sources and makes them sing together in a single, consistent, provenance-rich picture stored in Hippo.
+Cappella is meant to bring data from outside systems into Mosaic. It reads each source through an
+adapter: a plug-in that turns one kind of source, such as a CSV file or a SQL database, into
+records. It can also check records for problems and start jobs on a schedule. Today nothing it
+reads reaches Mosaic, because the final write step is simulated
+([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/ingest/pipeline.py#L110-L112)).
 
-Cappella answers the question: **"Is everything we know about this subject consistent, present, and correct?"**
+## Status
 
-## Who Is Cappella For?
+- Code exists; not actively developed. The package is `datahelix-cappella` 0.1.0
+  ([package file](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/pyproject.toml#L5-L8)).
+  It is not on PyPI, the public index of Python packages (checked 8 Dec 2026).
+- Its tests run only nightly or on demand
+  ([test workflow](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/.github/workflows/tests.yml#L41-L42)).
+  Since mid-July 2026 its code has changed only through renames
+  ([history](https://github.com/datahelix-platform/datahelix/commits/v0.7.0/cappella)).
+- The 1.0 roadmap still plans one Cappella adapter that brings live data into Mosaic on a schedule
+  ([roadmap](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/platform/design/roadmap-1.0.md?plain=1#L159)).
+- How the docs should present Cappella is an open question:
+  [Canon, Cappella and Bridge while they're parked](https://github.com/datahelix-platform/datahelix/issues/149).
 
-- **Data managers** who receive metadata from multiple systems (LIMS, clinical databases, sequencing cores) and need it unified in one place
-- **Researchers** who need a resolved collection of files and metadata for a specific research question — without tracking down files manually
-- **Platform operators** who need automated, auditable data ingestion pipelines with reconciliation and conflict detection
+## What it does today
 
-## When to Use Cappella
+- A command-line tool, `cappella`, with `resolve`, `ingest`, `reconcile`, `status`, `findings`,
+  `trigger run` and `trigger list`
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/cli/main.py#L46-L260)),
+  and an HTTP API with routes for the same jobs and for webhooks
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/api/app.py#L105-L216)).
+- Adapters for CSV, JSON, XML and SQL sources
+  ([package file](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/pyproject.toml#L37-L41)).
+- Five reconciliation checks. They look for missing, out-of-date or conflicting records, broken
+  links between records, and missing files
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/reconciliation/engine.py#L255-L261)).
+- Triggers, which start a job on a schedule, by hand, from a webhook, on a named event inside
+  Cappella, when Mosaic records change, or after another trigger succeeds
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/triggers/models.py#L46-L54)).
+- **None of it acts on Mosaic yet.** The HTTP routes accept jobs but don't run them: `/resolve`
+  and `/ingest/{adapter}` mark a job complete at once, and `/reconcile` returns no findings
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/api/app.py#L105-L186)).
+  A trigger describes its action but doesn't carry it out
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/triggers/engine.py#L114-L126)).
+  The command-line `resolve` and `reconcile` use a stand-in for Mosaic that finds no records and
+  saves nothing
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/cli/main.py#L27-L43)).
 
-Use Cappella when you need to:
+## How it fits with the other parts
 
-- **Ingest from multiple sources** — Pull records from STARLIMS, HALO, REDCap, CSV files, SQL databases, or custom adapters and normalize them into Hippo's schema
-- **Resolve collections** — Ask "give me all aligned reads for CTE DLPFC samples" and get back a fully resolved, provenance-tracked JSON with file URIs
-- **Detect inconsistencies** — Find donors that exist in one source but not another, or field values that differ between systems
-- **Automate syncs** — Run ingestion on a schedule, on-demand, or in response to events
+- Its adapters build on [Mosaic](../mosaic/index.md)'s loader class, so Cappella needs Mosaic's
+  code ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/adapters/base.py#L4-L17)).
+  Mosaic is listed only among its test dependencies, which install it from this repository's
+  `mosaic` folder
+  ([package file](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/pyproject.toml#L23-L32)).
+- It has a client for [Canon](../canon/index.md), but nothing in Cappella creates one yet
+  ([client](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/canon/client.py#L39-L52),
+  [the only place that takes one](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/resolver/collection.py#L28-L33)).
+- None of the four [recipes](https://github.com/datahelix-platform/datahelix/tree/v0.7.0/deploy/recipes)
+  runs Cappella.
 
-Cappella is **stateless** — all persistent data lives in Hippo. Cappella can be restarted at any time without data loss.
+## How to try it
 
-## Key Features
-
-- **Multi-source ingestion** — Pull structured data from external sources (STARLIMS, HALO, REDCap, sequencing cores) via adapter plugins
-- **Harmonization** — Transform fields to the canonical Hippo schema, validate consistency, upsert via ExternalID
-- **Collection resolution** — Query Hippo to find matching entities and resolve file URIs via Canon
-- **Reconciliation** — Monitor for inconsistencies across sources and surface structured audit events
-- **Trigger engine** — Execute ingest and resolution operations on schedule, webhook, poll, or manual triggers
-
-## Key Concepts
-
-| Concept | Description |
-|---|---|
-| **Adapter** | A plugin that connects to an external data source (CSV, JSON, SQL, or custom). Each adapter knows how to pull records and map fields to Hippo schema. |
-| **HarmonizedCollection** | The output of collection resolution — a structured JSON containing matched entities, resolved file URIs, and full provenance. |
-| **Selection strategy** | Logic for choosing between alternatives when multiple datasets exist for a sample (e.g., prefer most recent, highest QC score). |
-| **Trigger** | An automation rule that executes ingest or resolution operations. Types: `schedule`, `manual`, `internal_event`. |
-| **Reconciliation** | Active detection of inconsistencies between sources or between external systems and Hippo. |
-| **ExternalID** | The key used to match external records to Hippo entities — create if absent, update if changed. |
-
-## Architecture Overview
-
-Cappella sits between external data sources and Hippo, with Canon providing file resolution:
-
-```
-Aperture / Composer  ← user interface, aggregate analysis
-       │
-    Cappella          ← harmonize sources, resolve collections
-     │    │
-   Canon  Adapters   ← file resolution | STARLIMS, HALO, REDCap, CSV, SQL
-       │
-    Hippo             ← entity store (sole persistent state)
-```
-
-Cappella does not own data, run analyses, or manage files. It coordinates data flow into Hippo and assembles resolved collections for downstream consumers.
-
-## Getting Started
+From source, as the nightly test job does. Clone this repository with `--recurse-submodules`, so
+that its `mosaic` folder holds Mosaic's code
+([test workflow](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/.github/workflows/tests.yml#L48-L64)):
 
 ```bash
-pip install cappella
-cappella serve
+cd cappella
+uv pip install --system -e ".[test]"
+pytest -v
 ```
 
-See the **[Quick Start guide](docs/quickstart.md)** for a complete walkthrough — from configuration through your first ingestion and collection resolution.
+Leave out `--system` to install into your own virtual environment.
 
-## Related Components
+## Read next
 
-- [Mosaic](../mosaic/index.md) — Cappella's sole persistent store; all harmonized data is written to Hippo
-- [Canon](../canon/index.md) — Cappella calls `canon.resolve()` for artifact resolution during collection assembly
-- [Aperture](../aperture/index.md) — Users request collections and trigger ingestion via Aperture
-- [Bridge](../bridge/index.md) — Provides authentication for multi-user Cappella deployments
-
-## User Documentation
-
-- [Introduction](docs/introduction.md) — Detailed overview
-- [Installation](docs/installation.md) — Setup instructions
-- [Overview](docs/overview.md) — Architecture overview
-- [Quick Start](docs/quickstart.md) — Get running quickly
-- [User Guide](docs/user_guide.md) — Complete usage guide
-- [Workflows](docs/workflows.md) — Workflow definitions and patterns
-
-## Design Specification
-
-- [Overview & Scope](design/sec1_overview.md)
-- [Architecture](design/sec2_architecture.md)
-- [Adapter System](design/sec3_adapters.md)
-- [Audit & Observability](design/sec4_audit.md)
-- [Collection Resolution Workflow](design/sec5_workflows.md)
-- [Non-Functional Requirements](design/sec6_nfr.md)
-- [Trigger Engine Test Strategy](design/sec7_testing.md)
+- [Cappella's code at v0.7.0](https://github.com/datahelix-platform/datahelix/tree/v0.7.0/cappella/src/cappella).
+- [Canon](../canon/index.md), also not actively developed, and [Bridge](../bridge/index.md), not
+  built.
+- [The platform overview](../platform/src/overview.md): where Cappella sits among the six parts.

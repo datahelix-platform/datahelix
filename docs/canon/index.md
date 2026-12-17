@@ -1,103 +1,81 @@
-# Canon — Semantic Artifact Resolver
+# Canon
 
-!!! warning "Not Yet Implemented"
-    Canon is in the design specification phase. The rules DSL and resolution algorithm are fully specified; executor and storage adapter plugins are designed but not yet implemented.
+*Describes Mosaic v0.16.1, Aperture v0.8.0, Reel v0.3.0 and datahelix v0.7.0; checked 8 Dec 2026.*
 
-Canon is the **artifact resolver** for the DataHelix platform. It answers one question: *does this computational result already exist, and if not, how do I produce it?*
+Canon finds or builds computed files with CWL workflows. CWL, the Common Workflow Language, is a
+standard format for describing analysis pipelines. You ask Canon for a file by its type and
+parameters, not by its path
+([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/src/canon/api/app.py#L33-L37)).
+Canon first looks in Mosaic for a matching record and reuses it. Otherwise it follows a rule that
+fetches the file or builds it
+([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/src/canon/resolver/planner.py#L176-L214)).
 
-Artifacts are identified by their **semantic identity** — entity type, sample, reference genome, tool version, and parameters — not by file path. Two results produced from the same inputs with the same tool are the same artifact, regardless of when or where they were produced.
+## Status
 
-## Who Is Canon For?
+- Code exists; not actively developed. The package is `datahelix-canon` 0.1.0
+  ([package file](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/pyproject.toml#L5-L8)).
+  It is not on PyPI, the public index of Python packages; the name `canon` there is an unrelated
+  project (checked 8 Dec 2026).
+- Its tests run only nightly or on demand
+  ([test workflow](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/.github/workflows/tests.yml#L66-L67)).
+  Since mid-July 2026 its code has changed only through renames
+  ([history](https://github.com/datahelix-platform/datahelix/commits/v0.7.0/canon)).
+- How the docs should present Canon is an open question:
+  [Canon, Cappella and Bridge while they're parked](https://github.com/datahelix-platform/datahelix/issues/149).
 
-- **Bioinformaticians** who run analysis pipelines and want to avoid recomputing results that already exist
-- **Pipeline authors** who need a declarative way to define how artifacts are produced and what inputs they require
-- **Lab teams** who share computed results across projects and want a registry of what has been produced, with what parameters
+## What it does today
 
-## When to Use Canon
+- A command-line tool, `canon`, with the commands `get`, `plan`, `rules` and `status`
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/src/canon/cli/main.py#L20-L24)).
+  It runs CWL workflows with cwltool, and stores files on local disk, over HTTP or in S3
+  ([entry points](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/pyproject.toml#L52-L59)).
+- An HTTP API with a `/resolve` endpoint
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/src/canon/api/app.py#L86-L93)),
+  and rules you can add while it runs, kept in memory
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/src/canon/rules/dynamic_store.py#L1-L5)).
+- `/resolve` and the Python function `canon.resolve()` import two names that Canon's code doesn't
+  define, `HippoHttpClient` and `load_rules`
+  ([endpoint](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/src/canon/api/app.py#L57-L69),
+  [function](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/src/canon/__init__.py#L29-L41)).
+  The client module defines only `MosaicQueryClient`
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/src/canon/resolver/hippo_client.py#L26-L40)),
+  which the command-line tool uses
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/src/canon/cli/commands/get.py#L56)).
+  So both should fail when called (not verified: found by reading the code; one call to `/resolve`
+  on a running Canon would settle it).
 
-Use Canon when you need to:
+## How it fits with the other parts
 
-- **Avoid redundant computation** — Before running an expensive alignment or analysis, check whether the result already exists with the same parameters
-- **Track artifact provenance** — Know exactly which tool version, genome build, and parameters produced a given file
-- **Share results across projects** — A BAM file produced for one project can be reused by any other project with matching parameters
-- **Define reproducible pipelines** — Declarative YAML rules specify inputs, tools, and CWL workflows; Canon handles resolution and execution
+- Canon reads and writes [Mosaic](../mosaic/index.md) records through Mosaic's REST API. Its
+  update call sends `PUT /entities/{id}`
+  ([code](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/canon/src/canon/resolver/hippo_client.py#L193-L200)),
+  but Mosaic v0.16.1 serves `PUT /entities/{type}/{id}`
+  ([Mosaic's code](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/serve/routers/entity.py#L13),
+  [route](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/serve/routers/entity.py#L171)).
+  (Not verified: whether updates fail against Mosaic v0.16.1; a run against it would show.)
+- [Cappella](../cappella/index.md) has a client for `/resolve` and `canon.resolve()`, but nothing
+  in Cappella uses it yet
+  ([Cappella's client](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/canon/client.py#L39-L52),
+  [the only place that takes one](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/cappella/src/cappella/resolver/collection.py#L28-L33)).
+- None of the four [recipes](https://github.com/datahelix-platform/datahelix/tree/v0.7.0/deploy/recipes)
+  runs Canon.
 
-Canon is **not** a replacement for Snakemake or Nextflow. It is a registry-lookup layer that runs *before* execution — checking whether the result exists in Hippo before invoking a CWL workflow to produce it.
+## How to try it
 
-## Key Features
-
-- **Semantic deduplication** — Avoid recomputing results that already exist
-- **Rules DSL** — Declarative YAML rules define how artifacts are produced and what inputs they require
-- **Executor adapters** — Run computations locally, on HPC clusters, or in the cloud
-- **Storage adapters** — Locate and stage artifacts across filesystems and object stores
-- **CWL integration** — Common Workflow Language (v1.2) for portable workflow definitions
-- **Hippo integration** — Resolve sample metadata and register produced artifacts back into the entity store
-
-!!! warning "Not Yet Implemented"
-    The following features are planned for v0.2+ and are not yet available:
-
-    - **Storage adapters** — S3, GCS, OSF, and iRODS backends (local filesystem only in v0.1)
-    - **Dynamic rule registration** — Runtime rule loading and convention-based output mapping
-    - **Non-cwltool executors** — Toil, Nextflow, and other executor plugins
-
-## Key Concepts
-
-| Concept | Description |
-|---|---|
-| **Semantic identity** | An artifact is identified by its parameters (sample, genome build, tool version, etc.) — not its file path. Same parameters = same artifact. |
-| **Rule** | A YAML declaration that defines how to produce an artifact: what inputs it requires, what tool and CWL workflow to run, and what outputs it produces. |
-| **Resolution** | The process of checking Hippo for an existing artifact matching a specification, and producing it if not found. Outcomes: `REUSE`, `BUILD`, `FETCH`, or `FAIL`. |
-| **Entity reference** | A parameter that points to a Hippo entity (e.g., `genome_build=ref:GenomeBuild{name=GRCh38}`), enabling graph traversal queries across artifacts. |
-| **Artifact spec** | A request for a specific artifact: entity type + parameter set. Canon resolves it to a URI or triggers production. |
-| **WorkflowRun** | A record of a CWL execution, linking inputs, outputs, tool version, and timing back to Hippo for provenance. |
-
-## Architecture Overview
-
-Canon sits between Cappella (which requests file resolution) and the CWL execution layer:
-
-```
-Traditional:  User → Snakemake → runs pipeline → produces file
-Canon:        User → Canon → checks Hippo → already exists? → return URI
-                                           → not found? → CWL → execute → ingest → return URI
-```
-
-All produced artifacts are registered as Hippo entities with full provenance. Canon delegates execution to the configured CWL runner (cwltool for local, Toil or Nextflow for HPC/cloud).
-
-## Getting Started
+From source, as the nightly test job does
+([test workflow](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/.github/workflows/tests.yml#L81-L87)):
 
 ```bash
-pip install canon
-canon plan my-artifact-spec.yaml   # dry-run: show what would be built
-canon get my-artifact-spec.yaml    # resolve: reuse or build
+cd canon
+uv pip install --system -e ".[dev]"
+pytest -v
 ```
 
-See the **[Quick Start guide](docs/quickstart.md)** for a complete walkthrough — from rule definition through artifact resolution and provenance inspection.
+Leave out `--system` to install into your own virtual environment.
 
-## Related Components
+## Read next
 
-- [Mosaic](../mosaic/index.md) — Canon resolves entity metadata from Hippo to parameterize artifact rules
-- [Cappella](../cappella/index.md) — Calls `canon.resolve()` during collection assembly
-- [Aperture](../aperture/index.md) — Users can inspect artifact status via the CLI
-- [Bridge](../bridge/index.md) — Authentication for multi-user Canon deployments
-
-## User Documentation
-
-- [Introduction](docs/introduction.md) — Detailed overview
-- [Quick Start](docs/quickstart.md) — Get started with Canon
-- [User Guide](docs/user-guide.md) — Complete usage guide
-
-## Design Specification
-
-- [Overview & Scope](design/sec1_overview.md)
-- [Architecture](design/sec2_architecture.md)
-- [Rules DSL](design/sec3_rules_dsl.md)
-- [CWL Integration](design/sec3b_cwl_integration.md)
-- [Resolution Algorithm](design/sec4_resolution_algorithm.md)
-- [Executor Adapters](design/sec5_executor_adapters.md)
-- [Storage Adapters](design/sec5b_storage_adapters.md)
-- [Mosaic Integration](design/sec6_mosaic_integration.md)
-- [Non-Functional Requirements](design/sec7_nfr.md)
-- [Dynamic Rules](design/sec8_dynamic_rules.md)
-- [Appendix A: RNA-seq Example](design/appendix_a_rnaseq_example.md)
-- [Reference: canon.yaml Config](design/reference_canon_yaml.md)
-- [Reference: canon-rules.yaml](design/reference_canon_rules_yaml.md)
+- [Canon's code at v0.7.0](https://github.com/datahelix-platform/datahelix/tree/v0.7.0/canon/src/canon).
+- [Cappella](../cappella/index.md), also not actively developed, and [Bridge](../bridge/index.md),
+  not built.
+- [The platform overview](../platform/src/overview.md): where Canon sits among the six parts.

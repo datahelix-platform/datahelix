@@ -1,115 +1,80 @@
-# Hippo — LinkML Runtime (the structured domain graph)
+# Mosaic
 
-Hippo is an open-source **LinkML runtime**: point it at a LinkML schema and it *becomes* the typed, queryable **knowledge graph** that schema describes — entities, their fields, and the relationships between them. In a DataHelix deployment it is the platform's **structured domain graph**, so downstream systems, analysis pipelines, and portals can reliably locate and filter records without manually managing spreadsheets or bespoke file manifests. **Metadata tracking** — recording *where data lives* and *what it describes* — is one application it serves, not its defining essence.
+*Describes Mosaic v0.16.1, Aperture v0.8.0, Reel v0.3.0 and datahelix v0.7.0; checked 8 Dec 2026.*
 
-Hippo is **domain-agnostic**: the entity types, fields, and relationships it tracks are defined entirely by a schema config file authored for each deployment. For example, an omics research deployment might define entity types like Subject, Sample, and Datafile, while a manufacturing deployment might define Batch, Component, and Inspection.
+Mosaic stores records described by a LinkML schema, and serves them over REST, GraphQL and MCP.
+LinkML is a language for describing data models, written in YAML. Mosaic checks each record
+against the schema and keeps its provenance: who changed what, and when
+([package description](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/pyproject.toml#L6-L8)).
+It used to be called Hippo; since version 0.16.0 the old `hippo` aliases and names are gone
+([README](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/README.md?plain=1#L3-L6)).
 
-## Who Is Hippo For?
+## Status
 
-- **Pipeline authors** who need to resolve file paths and sample metadata at runtime from Nextflow, Snakemake, or custom scripts
-- **Researchers** who want a queryable record of what data exists, where it lives, and what it describes
-- **Data managers** who need to track the provenance, lifecycle, and relationships of samples and files across a project
-- **Platform developers** building downstream tools that need a reliable metadata API
+- Version 0.16.1, certified with Aperture. Released 23 Nov 2026
+  ([changelog](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/CHANGELOG.md?plain=1#L5));
+  the pair is in the [composition lock](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/certification/composition.lock.json#L16-L31).
+- The image is `ghcr.io/datahelix-platform/mosaic`
+  ([release workflow](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/.github/workflows/release.yml#L91)).
+  The Python package, `datahelix-mosaic`, is not on PyPI, the public index of Python packages;
+  the name `mosaic` there is an unrelated project (checked 8 Dec 2026).
 
-## When to Use Hippo
+## What it does today
 
-Use Hippo when you need a central metadata registry that is:
+- **REST always; GraphQL and MCP when asked.** `mosaic serve` adds GraphQL at `/graphql` with
+  `--graphql`, and MCP at `/mcp` with `--mcp`; each needs its optional extra
+  ([options](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/cli/main.py#L84-L111),
+  [server](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/serve/__init__.py#L79-L123)).
+  GraphQL is a query language for web APIs. MCP, the Model Context Protocol, lets AI agents call tools.
+- **GraphQL** gives each record type queries to get, list, search and count records, and
+  mutations to create, update and supersede them and to mark them available or not
+  ([code](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/graphql/resolvers.py#L1865-L1975)).
+- **MCP is read-only.** It describes the schema
+  ([resources](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/mcp/server.py#L207-L236)),
+  and checks, counts, searches and runs queries written as a QuerySpec: a query as data, naming a
+  record type and the conditions on it
+  ([tools](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/mcp/server.py#L352-L669)).
+- **The chat relay.** When `MOSAIC_EXON_URL` holds Reel's address, a `converseQuerySpec` mutation
+  passes each chat turn to Reel
+  ([code](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/graphql/resolvers.py#L1983-L1998)).
+  Mosaic checks every query Reel proposes and runs none of them
+  ([code](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/core/converse_query_spec.py#L325-L386)).
+  The variable keeps the name of Exon, the prototype Reel grew from
+  ([Reel's changelog](https://github.com/datahelix-platform/reel/blob/v0.3.0/CHANGELOG.md?plain=1#L150-L151)).
+- **Storage** in SQLite or PostgreSQL
+  ([adapters](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/pyproject.toml#L73-L75));
+  a Python client, `MosaicClient`
+  ([code](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/core/client.py#L43)).
+- **No sign-in.** Mosaic checks no credentials. It reads who is acting from the
+  `X-DataHelix-Actor` header, for provenance only
+  ([code](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/serve/routers/base.py#L1-L7),
+  [middleware](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/core/middleware.py#L45-L56)).
 
-- **Queryable** — find entities by type, field values, relationships, or external identifiers
-- **Auditable** — every write is versioned with full provenance; nothing is hard-deleted
-- **Flexible** — define your own entity types and relationships without changing code
-- **Embeddable** — use the Python SDK directly in scripts and notebooks, or run a REST API for shared access
+## How it fits with the other parts
 
-Hippo tracks *where data lives* and *what it describes* — not the data itself. Raw data files stay in place on your filesystem or object store.
+- [Aperture](../aperture/index.md) reads and writes data through Mosaic's GraphQL, on the same
+  origin ([solo recipe](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/deploy/recipes/solo/README.md?plain=1#L1-L6)).
+- [Reel](../reel/index.md) reads what Mosaic can query over MCP, once, when it starts
+  ([Reel's code](https://github.com/datahelix-platform/reel/blob/v0.3.0/src/reel/serve/http.py#L309-L316)).
+  Chat turns reach Reel only through Mosaic's relay.
 
-## Key Features
+## How to try it
 
-- **Config-driven data model** — Define entity types, fields, and relationships directly in LinkML schema
-- **Graph-shaped API** — Query entities and traverse relationships through a relational store with graph semantics
-- **Provenance tracking** — Every change is logged with structured context and full audit trail
-- **SDK-first architecture** — Embed Hippo directly in Python scripts or notebooks; REST API is a thin transport wrapper
-- **Flexible deployment** — From a single researcher's laptop (SQLite) to enterprise cloud (PostgreSQL)
+- [solo](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/deploy/recipes/solo/README.md):
+  Mosaic and Aperture in one container, for your own schema and data.
+- [demo](https://github.com/datahelix-platform/datahelix/blob/v0.7.0/deploy/recipes/demo/README.md):
+  the same, with a large synthetic brain bank dataset built in.
+- On its own: Mosaic's quick-start check installs a source checkout, then runs
+  `mosaic init --path biblio_qs`
+  ([workflow](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/.github/workflows/quickstart.yml#L38-L47)).
+  `mosaic init` takes no project name
+  ([code](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/src/mosaic/cli/main.py#L14-L38)).
 
-## Key Concepts
+## Read next
 
-| Concept | Description |
-|---|---|
-| **Entity** | A top-level object tracked by Hippo. Entity types are defined in your schema config (e.g., Subject, Sample, Datafile). |
-| **Schema config** | A YAML file defining entity types, fields, and relationships for your deployment, authored directly in LinkML format. |
-| **Relationship** | A directional, typed edge connecting two entities with cardinality constraints. |
-| **External ID** | An identifier from an upstream system (e.g., LIMS barcode) mapped to a Hippo entity UUID. |
-| **Provenance record** | An immutable log entry recording what changed, when, and by whom. |
-| **Availability** | Entities are never hard-deleted. Instead, they transition through lifecycle states: `active`, `archived`, `superseded`, `deleted`. |
-
-## Architecture Overview
-
-Hippo has three concentric layers — only the Core SDK is required:
-
-```
-┌─────────────────────────────────────────────────┐
-│            Transport Layer (optional)            │
-│       REST (FastAPI)  ·  GraphQL (future)        │
-├─────────────────────────────────────────────────┤
-│               Core Python SDK                    │
-│  HippoClient · QueryEngine · IngestionPipeline  │
-│  ProvenanceManager · SchemaConfig                │
-├─────────────────────────────────────────────────┤
-│         Infrastructure Layer (adapters)          │
-│    SQLite (v0.1)  ·  PostgreSQL (future)         │
-└─────────────────────────────────────────────────┘
-```
-
-All business logic lives in the **Core SDK**. The REST API is a thin wrapper — you can embed Hippo directly in Python code without running a server.
-
-## Deployment Options
-
-| Tier | How it works | Typical use |
-|---|---|---|
-| **Local / single-user** | `pip install datahelix-mosaic`, point at a SQLite file, query from Python or a notebook. No server required. | Individual researcher, exploratory analysis |
-| **Small team** | Run `mosaic serve` on a shared host backed by SQLite or PostgreSQL. | Lab group, shared project |
-| **Enterprise / cloud** | Deploy with a managed PostgreSQL backend, container orchestration, and Bridge for authentication. | Production platform, multi-team environment |
-
-## Getting Started
-
-```bash
-pip install datahelix-mosaic
-mosaic init my-project
-mosaic serve
-```
-
-See the **[Quick Start guide](docs/quickstart.md)** for a complete walkthrough — from schema definition through entity creation, querying, and provenance inspection.
-
-## Related Components
-
-- [Cappella](../cappella/index.md) — Harmonizes data from external sources and upserts into Hippo
-- [Canon](../canon/index.md) — Resolves computational artifacts registered in Hippo
-- [Aperture](../aperture/index.md) — User-facing CLI and web interface for browsing Hippo entities
-- [Bridge](../bridge/index.md) — Adds authentication and unified API gateway for multi-user deployments
-
-## User Documentation
-
-- [Introduction](docs/introduction.md) — Detailed overview and use cases
-- [Installation](docs/installation.md) — Setup instructions
-- [Quick Start](docs/quickstart.md) — Get running in minutes
-- [Schema Guide](docs/schema-guide.md) — Authoring entity schemas in LinkML
-- [Data Model](docs/data-model.md) — Core data model concepts
-- [Configuration](docs/configuration.md) — Configuration reference
-- [CLI Reference](docs/cli-reference.md) — Command-line interface
-- [API Reference](docs/api-reference.md) — REST API endpoints
-
-## Design Specification
-
-- [Overview & Scope](design/sec1_overview.md)
-- [Architecture](design/sec2_architecture.md)
-- [Data Model](design/sec3_data_model.md)
-- [Relational Storage Mapping](design/sec3b_relational_storage.md)
-- [API Layer](design/sec4_api_layer.md)
-- [Ingestion & Integration](design/sec5_ingestion.md)
-- [Provenance & Audit](design/sec6_provenance.md)
-- [Non-Functional Requirements](design/sec7_nfr.md)
-- [Auth Integration](design/sec8_auth_integration.md)
-- [Appendix A: Example Schema (Omics)](design/appendix_a_example_schema_omics.md)
-- [Appendix B: Implementation Guide](design/appendix_b_implementation_guide.md)
-- [Reference: mosaic.yaml Config](design/reference_mosaic_yaml.md)
-- [Reference: validators.yaml](design/reference_validators_yaml.md)
-- [Reference: CEL Context](design/reference_cel_context.md)
+- [How Aperture, Reel and Mosaic work together](../platform/src/developer/aperture-reel-mosaic.md):
+  Mosaic's three surfaces, and which ones the chat uses.
+- [Chat and query contracts](../platform/src/developer/chat-query-contracts.md): the QuerySpec,
+  and the GraphQL and MCP operations, field by field.
+- [Mosaic's changelog](https://github.com/datahelix-platform/mosaic/blob/v0.16.1/CHANGELOG.md):
+  what each release changed, and how to upgrade.

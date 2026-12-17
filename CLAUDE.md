@@ -13,23 +13,27 @@ This is the **platform integration repository** for the **DataHelix** platform. 
 ├── design/     # Engineering specification (internal, structured sections)
 │   └── INDEX.md
 ├── docs/       # User-facing documentation
-└── src/        # Component source (in-tree) — or this dir IS a submodule (mosaic)
+└── src/        # Component source (in-tree) — or this dir IS a submodule (mosaic, aperture, reel)
 platform/       # Cross-cutting platform docs (architecture, glossary, deployment)
 tests/
 ├── contracts/  # Consumer-expectation contract tests (e.g. test_canon_expects_mosaic.py)
 └── platform/   # Cross-component integration tests (real Mosaic + Canon in-process)
 ```
 
-**Components:** Mosaic (formerly Hippo, ADR-0004; LinkML runtime — the platform's structured domain graph; metadata tracking is one application — submodule at [datahelix-platform/mosaic](https://github.com/datahelix-platform/mosaic)), Cappella (workflow engine), Aperture (interface layer — AI-native data & workflow explorer; the config-driven portal is its substrate — submodule at [datahelix-platform/aperture](https://github.com/datahelix-platform/aperture)), Bridge (integration middleware / auth gateway — the platform's sole PEP/PDP). Hippo was split out 2026-05-25 (see `proposals/hippo-split.md`); Aperture was split out 2026-06-13 as a fresh start carrying only the Hippo backend protocol + portal design (see `proposals/aperture-split.md`). The remaining in-tree components are expected to follow the same pattern.
+**Components:** Mosaic (formerly Hippo, ADR-0004; LinkML runtime — the platform's structured domain graph; metadata tracking is one application — submodule at [datahelix-platform/mosaic](https://github.com/datahelix-platform/mosaic)), Cappella (integration & harmonization engine — meant to bring data from outside systems into Mosaic; its final write to Mosaic is still simulated; in-tree), Canon (artifact resolver — finds or builds computed files with CWL; in-tree), Aperture (interface layer — AI-native data & workflow explorer; the config-driven portal is its substrate — submodule at [datahelix-platform/aperture](https://github.com/datahelix-platform/aperture)), Reel (headless data-story / instruction-path engine; plans the conversational query panel — submodule at [datahelix-platform/reel](https://github.com/datahelix-platform/reel), mounted in #100), Bridge (integration middleware / auth gateway — the platform's sole PEP/PDP). Hippo was split out 2026-05-25 (see `proposals/hippo-split.md`); Aperture was split out 2026-06-13 as a fresh start carrying only the Hippo backend protocol + portal design (see `proposals/aperture-split.md`). The remaining in-tree components are expected to follow the same pattern. Canon and Cappella are not under active development (their tests run nightly only); Bridge has no code yet, only a placeholder nginx image.
 
 **Working with submodules:** Clone with `git clone --recurse-submodules`.
 
 1. Work starts in `datahelix/`. `git submodule status` shows the commit each component is pinned at.
 2. To change a component, `cd datahelix/<component>`, create a branch (submodules sit on a
    detached HEAD at the pinned tag), commit, push, open the PR **in that component's repo**.
-3. After the component releases, bump the pin in datahelix: in `datahelix/<component>`
-   `git checkout <tag>`, then in `datahelix/` `git add <component>` and commit
-   ("Bump <component> to vX.Y.Z"), PR to datahelix.
+3. Pin bumps are release-driven for Mosaic and Aperture: the component's release workflow
+   dispatches to datahelix, and `.github/workflows/bump-lock.yml` opens ONE PR that moves the pin in
+   `certification/composition.lock.json`, the recipes' pins and the submodule pointer; certification
+   runs on that PR. Reel is not in the lock and the bot refuses it, so bump Reel by hand: in
+   `datahelix/reel` `git checkout <tag>`, then in `datahelix/` `git add reel`, update `REEL_VERSION`
+   in `deploy/recipes/ide/docker-compose.yml` and the image digest in
+   `deploy/recipes/demo-reel/docker-compose.yml`, commit ("Bump reel to vX.Y.Z") and PR to datahelix.
 4. Never edit a component and leave it uncommitted inside datahelix — the parent repo only
    records the commit pointer.
 
