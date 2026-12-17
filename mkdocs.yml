@@ -36,7 +36,11 @@ plugins:
 markdown_extensions:
   - admonition
   - pymdownx.details
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.tabbed:
       alternate_style: true
   - pymdownx.highlight:
@@ -71,6 +75,10 @@ nav:
       - Getting Started: platform/src/getting-started.md
       - Deployment: platform/src/deployment.md
       - Glossary: platform/src/glossary.md
+      - Developer Guide:
+          - Aperture, Reel and Mosaic: platform/src/developer/aperture-reel-mosaic.md
+          - Chat and Query Contracts: platform/src/developer/chat-query-contracts.md
+          - Chat Discovery Test: platform/src/benchmarks/chat-discovery-set.md
       - Design Spec:
           - Platform Overview: platform/src/design/sec1_overview.md
           - Component Architecture: platform/src/design/sec2_components.md
